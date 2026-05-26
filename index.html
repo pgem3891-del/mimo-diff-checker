@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text Diff Checker</title>
+    <style>
+        :root {
+            --primary: #eb3b5a;
+            --primary-dark: #d63031;
+            --bg-dark: #1a1a2e;
+            --bg-card: #16213e;
+            --bg-light: #ffffff;
+            --text-dark: #2d3436;
+            --text-light: #e0e0e0;
+            --text-muted: #636e72;
+            --border: #dfe6e9;
+            --success: #00b894;
+            --warning: #fdcb6e;
+            --error: #d63031;
+            --red: #eb3b5a;
+            --added-bg: #d4edda;
+            --added-border: #28a745;
+            --removed-bg: #f8d7da;
+            --removed-border: #dc3545;
+            --changed-bg: #fff3cd;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            min-height: 100vh;
+            color: var(--text-dark);
+            padding: 2rem;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding: 2rem;
+            background: white;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(90deg, var(--red), var(--primary-dark));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 1.5rem;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            margin-bottom: 2rem;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--red) 0%, var(--primary-dark) 100%);
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(235, 59, 90, 0.4);
+        }
+
+        .btn-secondary {
+            background: var(--border);
+            color: var(--text-dark);
+        }
+
+        .btn-secondary:hover {
+            background: #c8d6e5;
+        }
+
+        .editors-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+
+        @media (max-width: 900px) {
+            .editors-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .editor-panel {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .editor-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .editor-label span {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .editor-label .title {
+            font-weight: 600;
+            color: var(--text-dark);
+        }
+
+        .editor {
+            width: 100%;
+            height: 250px;
+            background: #f8f9fa;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            padding: 1rem;
+            color: var(--text-dark);
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            resize: vertical;
+            line-height: 1.6;
+        }
+
+        .editor:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .editor.left { border-left: 4px solid var(--removed-border); }
+        .editor.right { border-left: 4px solid var(--added-border); }
+
+        .actions {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin: 2rem 0;
+            flex-wrap: wrap;
+        }
+
+        .diff-options {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+
+        .option-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .option-item input[type="checkbox"] {
+            accent-color: var(--primary);
+        }
+
+        .option-item label {
+            color: var(--text-dark);
+            cursor: pointer;
+        }
+
+        .diff-view {
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+
+        .diff-header {
+            display: flex;
+            justify-content: space-between;
+            padding: 1rem;
+            background: white;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .diff-title {
+            font-weight: 600;
+            color: var(--text-dark);
+        }
+
+        .diff-stats {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .stat-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        .stat-added {
+            background: var(--added-bg);
+            color: var(--added-border);
+        }
+
+        .stat-removed {
+            background: var(--removed-bg);
+            color: var(--removed-border);
+        }
+
+        .stat-changed {
+            background: var(--changed-bg);
+            color: #856404;
+        }
+
+        .diff-content {
+            font-family: 'Fira Code', monospace;
+            font-size: 0.85rem;
+            line-height: 1.8;
+        }
+
+        .diff-line {
+            display: flex;
+            border-bottom: 1px solid #eee;
+        }
+
+        .diff-line:hover {
+            background: rgba(0, 0, 0, 0.02);
+        }
+
+        .line-number {
+            width: 50px;
+            padding: 0.5rem;
+            text-align: right;
+            color: var(--text-muted);
+            background: #f1f3f4;
+            border-right: 1px solid var(--border);
+            user-select: none;
+        }
+
+        .line-content {
+            flex: 1;
+            padding: 0.5rem 1rem;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .line-added {
+            background: var(--added-bg);
+        }
+
+        .line-added .line-number {
+            background: #b8e6c8;
+        }
+
+        .line-removed {
+            background: var(--removed-bg);
+        }
+
+        .line-removed .line-number {
+            background: #f1b0b7;
+        }
+
+        .line-unchanged {
+            background: white;
+        }
+
+        .line-marker {
+            width: 30px;
+            padding: 0.5rem;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .line-marker.added {
+            background: var(--added-bg);
+            color: var(--added-border);
+        }
+
+        .line-marker.removed {
+            background: var(--removed-bg);
+            color: var(--removed-border);
+        }
+
+        .line-marker.unchanged {
+            color: var(--text-muted);
+        }
+
+        .highlight {
+            background: #ffeb3b;
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+
+        .side-by-side-view {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1px;
+            background: var(--border);
+        }
+
+        .side-panel {
+            background: white;
+        }
+
+        .side-panel-header {
+            padding: 0.75rem 1rem;
+            background: #f8f9fa;
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+        }
+
+        .side-panel-header.left {
+            color: var(--removed-border);
+        }
+
+        .side-panel-header.right {
+            color: var(--added-border);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-muted);
+        }
+
+        .view-tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .view-tab {
+            padding: 0.5rem 1rem;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            border-radius: 6px;
+            transition: all 0.2s;
+        }
+
+        .view-tab:hover {
+            color: var(--text-dark);
+            background: #f1f3f4;
+        }
+
+        .view-tab.active {
+            color: var(--primary);
+            background: rgba(235, 59, 90, 0.1);
+        }
+
+        .sample-buttons {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .sample-btn {
+            padding: 0.4rem 0.8rem;
+            background: rgba(235, 59, 90, 0.1);
+            border: 1px solid var(--primary);
+            border-radius: 6px;
+            color: var(--primary);
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+
+        .sample-btn:hover {
+            background: var(--primary);
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📝 Text Diff Checker</h1>
+            <p class="subtitle">Compare text and see differences side by side</p>
+        </header>
+
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">✏️ Input Text</h2>
+                <div class="sample-buttons">
+                    <button class="sample-btn" onclick="loadSample('code')">Code Sample</button>
+                    <button class="sample-btn" onclick="loadSample('text')">Text Sample</button>
+                    <button class="sample-btn" onclick="loadSample('json')">JSON Sample</button>
+                </div>
+            </div>
+
+            <div class="editors-grid">
+                <div class="editor-panel">
+                    <div class="editor-label">
+                        <span class="title">Original (Left)</span>
+                        <span>Lines: <span id="leftLines">0</span></span>
+                    </div>
+                    <textarea class="editor left" id="leftInput" placeholder="Paste original text here..." oninput="updateLineCount('left')">function greet(name) {
+    console.log("Hello, " + name);
+    return true;
+}
+
+function main() {
+    greet("World");
+}</textarea>
+                </div>
+
+                <div class="editor-panel">
+                    <div class="editor-label">
+                        <span class="title">Modified (Right)</span>
+                        <span>Lines: <span id="rightLines">0</span></span>
+                    </div>
+                    <textarea class="editor right" id="rightInput" placeholder="Paste modified text here..." oninput="updateLineCount('right')">function greet(name, greeting = "Hello") {
+    console.log(greeting + ", " + name);
+    return true;
+}
+
+function main() {
+    greet("World", "Hi");
+    greet("Alice");
+}</textarea>
+                </div>
+            </div>
+
+            <div class="diff-options">
+                <div class="option-item">
+                    <input type="checkbox" id="ignoreWhitespace">
+                    <label for="ignoreWhitespace">Ignore whitespace</label>
+                </div>
+                <div class="option-item">
+                    <input type="checkbox" id="ignoreCase">
+                    <label for="ignoreCase">Ignore case</label>
+                </div>
+                <div class="option-item">
+                    <input type="checkbox" id="showLineNumbers" checked>
+                    <label for="showLineNumbers">Show line numbers</label>
+                </div>
+                <div class="option-item">
+                    <input type="checkbox" id="wordWrap" checked>
+                    <label for="wordWrap">Word wrap</label>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button class="btn btn-primary" onclick="compareDiff()">🔍 Compare</button>
+                <button class="btn btn-secondary" onclick="swapTexts()">🔄 Swap</button>
+                <button class="btn btn-secondary" onclick="clearAll()">🗑️ Clear</button>
+            </div>
+        </div>
+
+        <div class="card" id="diffResultCard" style="display: none;">
+            <div class="card-header">
+                <h2 class="card-title">📊 Diff Results</h2>
+                <div class="diff-stats" id="diffStats"></div>
+            </div>
+
+            <div class="view-tabs">
+                <button class="view-tab active" onclick="switchView('unified')">Unified</button>
+                <button class="view-tab" onclick="switchView('sidebyside')">Side by Side</button>
+                <button class="view-tab" onclick="switchView('inline')">Inline</button>
+            </div>
+
+            <div class="diff-view" id="diffView">
+                <!-- Diff results will be shown here -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentView = 'unified';
+        let lastDiff = null;
+
+        const sampleTexts = {
+            code: {
+                left: `function greet(name) {
+    console.log("Hello, " + name);
+    return true;
+}
+
+function main() {
+    greet("World");
+}`,
+                right: `function greet(name, greeting = "Hello") {
+    console.log(greeting + ", " + name);
+    return true;
+}
+
+function main() {
+    greet("World", "Hi");
+    greet("Alice");
+}`
+            },
+            text: {
+                left: `The quick brown fox jumps over the lazy dog.
+This is a sample text for comparison.
+It has multiple lines.
+Each line will be compared.`,
+                right: `The quick brown fox jumps over the lazy cat.
+This is a modified sample text for diff comparison.
+It has multiple lines with changes.
+Each line will be carefully compared.
+This is an additional line.`
+            },
+            json: {
+                left: `{
+    "name": "John Doe",
+    "age": 30,
+    "email": "john@example.com",
+    "active": true
+}`,
+                right: `{
+    "name": "John Doe",
+    "age": 31,
+    "email": "john.doe@example.com",
+    "phone": "+1-234-567-8900",
+    "active": true
+}`
+            }
+        };
+
+        function loadSample(type) {
+            document.getElementById('leftInput').value = sampleTexts[type].left;
+            document.getElementById('rightInput').value = sampleTexts[type].right;
+            updateLineCount('left');
+            updateLineCount('right');
+        }
+
+        function updateLineCount(side) {
+            const textarea = document.getElementById(`${side}Input`);
+            const lines = textarea.value.split('\n').length;
+            document.getElementById(`${side}Lines`).textContent = lines;
+        }
+
+        function switchView(view) {
+            currentView = view;
+            document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+            document.querySelector(`[onclick="switchView('${view}')"]`).classList.add('active');
+            
+            if (lastDiff) {
+                renderDiff(lastDiff);
+            }
+        }
+
+        function compareDiff() {
+            const leftText = document.getElementById('leftInput').value;
+            const rightText = document.getElementById('rightInput').value;
+            const ignoreWhitespace = document.getElementById('ignoreWhitespace').checked;
+            const ignoreCase = document.getElementById('ignoreCase').checked;
+
+            const leftLines = leftText.split('\n');
+            const rightLines = rightText.split('\n');
+
+            // Simple line-by-line diff
+            const diff = computeDiff(leftLines, rightLines, ignoreWhitespace, ignoreCase);
+            lastDiff = diff;
+
+            // Show result card
+            document.getElementById('diffResultCard').style.display = 'block';
+
+            // Update stats
+            const added = diff.filter(d => d.type === 'added').length;
+            const removed = diff.filter(d => d.type === 'removed').length;
+            const unchanged = diff.filter(d => d.type === 'unchanged').length;
+
+            document.getElementById('diffStats').innerHTML = `
+                <span class="stat-badge stat-added">+ ${added} added</span>
+                <span class="stat-badge stat-removed">- ${removed} removed</span>
+                <span class="stat-badge stat-changed">~ ${unchanged} unchanged</span>
+            `;
+
+            // Render diff
+            renderDiff(diff);
+
+            // Scroll to result
+            document.getElementById('diffResultCard').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function computeDiff(left, right, ignoreWhitespace, ignoreCase) {
+            const result = [];
+            let leftIdx = 0;
+            let rightIdx = 0;
+
+            const normalize = (str) => {
+                if (ignoreWhitespace) str = str.trim();
+                if (ignoreCase) str = str.toLowerCase();
+                return str;
+            };
+
+            while (leftIdx < left.length || rightIdx < right.length) {
+                if (leftIdx >= left.length) {
+                    // Only right lines remain
+                    result.push({ type: 'added', leftNum: null, rightNum: rightIdx + 1, leftContent: '', rightContent: right[rightIdx] });
+                    rightIdx++;
+                } else if (rightIdx >= right.length) {
+                    // Only left lines remain
+                    result.push({ type: 'removed', leftNum: leftIdx + 1, rightNum: null, leftContent: left[leftIdx], rightContent: '' });
+                    leftIdx++;
+                } else {
+                    const leftLine = left[leftIdx];
+                    const rightLine = right[rightIdx];
+                    const normalizedLeft = normalize(leftLine);
+                    const normalizedRight = normalize(rightLine);
+
+                    if (normalizedLeft === normalizedRight) {
+                        // Lines are the same
+                        result.push({ type: 'unchanged', leftNum: leftIdx + 1, rightNum: rightIdx + 1, leftContent: leftLine, rightContent: rightLine });
+                        leftIdx++;
+                        rightIdx++;
+                    } else {
+                        // Check if line was modified or added/removed
+                        // Look ahead to see if there's a match
+                        let foundMatch = false;
+                        for (let i = 1; i <= 5 && (leftIdx + i < left.length || rightIdx + i < right.length); i++) {
+                            if (leftIdx + i < left.length && normalize(left[leftIdx + i]) === normalizedRight) {
+                                // Lines were removed
+                                for (let j = 0; j < i; j++) {
+                                    result.push({ type: 'removed', leftNum: leftIdx + j + 1, rightNum: null, leftContent: left[leftIdx + j], rightContent: '' });
+                                }
+                                leftIdx += i;
+                                foundMatch = true;
+                                break;
+                            }
+                            if (rightIdx + i < right.length && normalize(right[rightIdx + i]) === normalizedLeft) {
+                                // Lines were added
+                                for (let j = 0; j < i; j++) {
+                                    result.push({ type: 'added', leftNum: null, rightNum: rightIdx + j + 1, leftContent: '', rightContent: right[rightIdx + j] });
+                                }
+                                rightIdx += i;
+                                foundMatch = true;
+                                break;
+                            }
+                        }
+
+                        if (!foundMatch) {
+                            // Lines are different (modified)
+                            result.push({ type: 'changed', leftNum: leftIdx + 1, rightNum: rightIdx + 1, leftContent: leftLine, rightContent: rightLine });
+                            leftIdx++;
+                            rightIdx++;
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        function renderDiff(diff) {
+            const diffView = document.getElementById('diffView');
+            const showLineNumbers = document.getElementById('showLineNumbers').checked;
+            const wordWrap = document.getElementById('wordWrap').checked;
+
+            const wrapStyle = wordWrap ? 'pre-wrap' : 'pre';
+
+            if (currentView === 'unified') {
+                renderUnifiedView(diff, diffView, showLineNumbers, wrapStyle);
+            } else if (currentView === 'sidebyside') {
+                renderSideBySideView(diff, diffView, showLineNumbers, wrapStyle);
+            } else {
+                renderInlineView(diff, diffView, showLineNumbers, wrapStyle);
+            }
+        }
+
+        function renderUnifiedView(diff, container, showLineNumbers, wrapStyle) {
+            let html = '<div class="diff-content">';
+
+            diff.forEach(item => {
+                let lineClass = '';
+                let marker = ' ';
+
+                if (item.type === 'added') {
+                    lineClass = 'line-added';
+                    marker = '+';
+                } else if (item.type === 'removed') {
+                    lineClass = 'line-removed';
+                    marker = '-';
+                } else if (item.type === 'changed') {
+                    // Show as removed then added
+                    html += `
+                        <div class="diff-line line-removed" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.leftNum || ''}</span>` : ''}
+                            <span class="line-marker removed">-</span>
+                            <span class="line-content">${escapeHtml(item.leftContent)}</span>
+                        </div>
+                    `;
+                    html += `
+                        <div class="diff-line line-added" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.rightNum || ''}</span>` : ''}
+                            <span class="line-marker added">+</span>
+                            <span class="line-content">${escapeHtml(item.rightContent)}</span>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const leftNum = item.type === 'added' ? '' : item.leftNum;
+                const rightNum = item.type === 'removed' ? '' : item.rightNum;
+                const content = item.type === 'added' ? item.rightContent : item.leftContent;
+
+                html += `
+                    <div class="diff-line ${lineClass}" style="white-space: ${wrapStyle};">
+                        ${showLineNumbers ? `<span class="line-number">${leftNum || rightNum || ''}</span>` : ''}
+                        <span class="line-marker ${item.type === 'unchanged' ? 'unchanged' : item.type}">${marker}</span>
+                        <span class="line-content">${escapeHtml(content)}</span>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function renderSideBySideView(diff, container, showLineNumbers, wrapStyle) {
+            let leftHtml = '';
+            let rightHtml = '';
+
+            diff.forEach(item => {
+                let leftClass = '';
+                let rightClass = '';
+
+                if (item.type === 'added') {
+                    rightClass = 'line-added';
+                } else if (item.type === 'removed') {
+                    leftClass = 'line-removed';
+                } else if (item.type === 'changed') {
+                    leftClass = 'line-removed';
+                    rightClass = 'line-added';
+                }
+
+                // Left side
+                if (item.type !== 'added') {
+                    leftHtml += `
+                        <div class="diff-line ${leftClass}" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.leftNum || ''}</span>` : ''}
+                            <span class="line-content">${escapeHtml(item.leftContent)}</span>
+                        </div>
+                    `;
+                } else {
+                    leftHtml += `
+                        <div class="diff-line" style="background: #f8f9fa; white-space: ${wrapStyle};">
+                            ${showLineNumbers ? '<span class="line-number"></span>' : ''}
+                            <span class="line-content"></span>
+                        </div>
+                    `;
+                }
+
+                // Right side
+                if (item.type !== 'removed') {
+                    rightHtml += `
+                        <div class="diff-line ${rightClass}" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.rightNum || ''}</span>` : ''}
+                            <span class="line-content">${escapeHtml(item.rightContent)}</span>
+                        </div>
+                    `;
+                } else {
+                    rightHtml += `
+                        <div class="diff-line" style="background: #f8f9fa; white-space: ${wrapStyle};">
+                            ${showLineNumbers ? '<span class="line-number"></span>' : ''}
+                            <span class="line-content"></span>
+                        </div>
+                    `;
+                }
+            });
+
+            container.innerHTML = `
+                <div class="side-by-side-view">
+                    <div class="side-panel">
+                        <div class="side-panel-header left">Original</div>
+                        <div class="diff-content">${leftHtml}</div>
+                    </div>
+                    <div class="side-panel">
+                        <div class="side-panel-header right">Modified</div>
+                        <div class="diff-content">${rightHtml}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderInlineView(diff, container, showLineNumbers, wrapStyle) {
+            let html = '<div class="diff-content">';
+
+            diff.forEach(item => {
+                if (item.type === 'unchanged') {
+                    html += `
+                        <div class="diff-line line-unchanged" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.leftNum || ''}</span>` : ''}
+                            <span class="line-content">${escapeHtml(item.leftContent)}</span>
+                        </div>
+                    `;
+                } else if (item.type === 'changed') {
+                    html += `
+                        <div class="diff-line" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.leftNum || ''}</span>` : ''}
+                            <span class="line-content"><del style="background: var(--removed-bg); padding: 0 2px;">${escapeHtml(item.leftContent)}</del> → <ins style="background: var(--added-bg); padding: 0 2px;">${escapeHtml(item.rightContent)}</ins></span>
+                        </div>
+                    `;
+                } else if (item.type === 'added') {
+                    html += `
+                        <div class="diff-line line-added" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.rightNum || ''}</span>` : ''}
+                            <span class="line-content"><ins style="background: var(--added-bg); padding: 0 2px;">+ ${escapeHtml(item.rightContent)}</ins></span>
+                        </div>
+                    `;
+                } else if (item.type === 'removed') {
+                    html += `
+                        <div class="diff-line line-removed" style="white-space: ${wrapStyle};">
+                            ${showLineNumbers ? `<span class="line-number">${item.leftNum || ''}</span>` : ''}
+                            <span class="line-content"><del style="background: var(--removed-bg); padding: 0 2px;">- ${escapeHtml(item.leftContent)}</del></span>
+                        </div>
+                    `;
+                }
+            });
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function swapTexts() {
+            const leftInput = document.getElementById('leftInput');
+            const rightInput = document.getElementById('rightInput');
+            const temp = leftInput.value;
+            leftInput.value = rightInput.value;
+            rightInput.value = temp;
+            updateLineCount('left');
+            updateLineCount('right');
+        }
+
+        function clearAll() {
+            document.getElementById('leftInput').value = '';
+            document.getElementById('rightInput').value = '';
+            document.getElementById('diffResultCard').style.display = 'none';
+            updateLineCount('left');
+            updateLineCount('right');
+            lastDiff = null;
+        }
+
+        // Auto-compare on input (debounced)
+        let debounceTimer;
+        function autoCompare() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                const left = document.getElementById('leftInput').value;
+                const right = document.getElementById('rightInput').value;
+                if (left && right) {
+                    compareDiff();
+                }
+            }, 1000);
+        }
+
+        document.getElementById('leftInput').addEventListener('input', autoCompare);
+        document.getElementById('rightInput').addEventListener('input', autoCompare);
+
+        // Initialize
+        updateLineCount('left');
+        updateLineCount('right');
+    </script>
+</body>
+</html>
